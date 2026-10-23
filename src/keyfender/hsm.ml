@@ -2129,7 +2129,7 @@ module Make (KV : Kv_ext.Platform) = struct
                        | OAEP_SHA256 -> Oaep_sha256.decrypt ~key encrypted_data
                        | OAEP_SHA384 -> Oaep_sha384.decrypt ~key encrypted_data
                        | OAEP_SHA512 -> Oaep_sha512.decrypt ~key encrypted_data
-                       | AES_CBC -> None
+                       | AES_CBC | AES_GCM -> None
                      in
                      match dec_cs with
                      | None -> Error (Bad_request, "Decryption failure")
@@ -2147,6 +2147,25 @@ module Make (KV : Kv_ext.Platform) = struct
                                Ok
                                  (Mirage_crypto.AES.CBC.decrypt ~key ~iv
                                     encrypted_data)
+                             with Invalid_argument err ->
+                               Error (Bad_request, "Decryption failed: " ^ err))
+                         )
+                     | Json.AES_GCM -> (
+                         match iv with
+                         | None ->
+                             Error (Bad_request, "AES-GCM decrypt requires IV")
+                         | Some iv -> (
+                             try
+                               let nonce = Base64.decode_exn iv in
+                               let key = Mirage_crypto.AES.GCM.of_secret key in
+                               (* encrypted_data is ciphertext || 16 byte tag *)
+                               match
+                                 Mirage_crypto.AES.GCM.authenticate_decrypt ~key
+                                   ~nonce encrypted_data
+                               with
+                               | Some data -> Ok data
+                               | None ->
+                                   Error (Bad_request, "Decryption failure")
                              with Invalid_argument err ->
                                Error (Bad_request, "Decryption failed: " ^ err))
                          )
@@ -2205,7 +2224,27 @@ module Make (KV : Kv_ext.Platform) = struct
                                |> Base64.encode_string,
                                Some (Base64.encode_string iv) )
                          with Invalid_argument err ->
-                           Error (Bad_request, "Encryption failed: " ^ err)))
+                           Error (Bad_request, "Encryption failed: " ^ err))
+                     | Json.AES_GCM -> (
+                         match iv with
+                         | Some _ ->
+                             (* reusing a nonce with the same key breaks GCM *)
+                             Error
+                               ( Bad_request,
+                                 "AES-GCM encrypt does not accept an IV, a \
+                                  random one is generated" )
+                         | None -> (
+                             try
+                               let nonce = Mirage_crypto_rng.generate 12 in
+                               let key = Mirage_crypto.AES.GCM.of_secret key in
+                               Ok
+                                 ( Mirage_crypto.AES.GCM.authenticate_encrypt
+                                     ~key ~nonce message_data
+                                   |> Base64.encode_string,
+                                   Some (Base64.encode_string nonce) )
+                             with Invalid_argument err ->
+                               Error (Bad_request, "Encryption failed: " ^ err))
+                         ))
                  | _ ->
                      Error
                        ( Bad_request,

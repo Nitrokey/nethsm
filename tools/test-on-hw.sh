@@ -68,7 +68,7 @@ curl -s -k -X PUT -H "content-type: application/json" -d \
 
 flock /tmp/perftest.lock go run ./perftest.go -host 192.168.1.1:443 -j 50 \
     p256 p384 p521 rsa1024 rsa2048 rsa3072 rsa4096 ed25519 p256k1 \
-    p256k1-bip340 brainpoolp256 brainpoolp384 brainpoolp512 aes-cbc rnd-1024 \
+    p256k1-bip340 brainpoolp256 brainpoolp384 brainpoolp512 aes-gcm rnd-1024 \
     p256-gen rsa2048-gen rsa3072-gen rsa4096-gen
 
 curl -s -k -X PUT -H "content-type: application/json" -d \

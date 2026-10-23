@@ -142,6 +142,13 @@ var benchParams = []benchParam{
 		msgLen: 32,
 	},
 	{
+		algo:   "aes-gcm",
+		data:   `{"mechanisms":["AES_Encryption_GCM"],"type":"Generic","length":256}`,
+		op:     "encrypt",
+		opMode: "AES_GCM",
+		msgLen: 32,
+	},
+	{
 		algo: "rnd-1024",
 		path: "/api/v1/random",
 		data: `{"length":1024}`,

@@ -901,6 +901,8 @@ paths:
           * Mode `RAW` expects raw binary data.
           * Mode `PKCS1` expects PKCS1-encoded and padded binary data.
           * Mode `OAEP_*` expects EME-OAEP-encoded and padded binary data.
+          * Mode `AES_CBC` requires `iv`.
+          * Mode `AES_GCM` requires `iv` (the one returned by encrypt) and expects the ciphertext with the 16 byte authentication tag appended.
         content:
           application/json:
             schema:
@@ -949,6 +951,9 @@ paths:
           description: Precondition failed (NetHSM was not *Operational*).
       description: Encrypt a message with the secret key.
       requestBody:
+        description: |
+          * Mode `AES_CBC` uses the given `iv`, or a random one if absent.
+          * Mode `AES_GCM` rejects a given `iv` and always uses a random 12 byte one. The response contains the ciphertext with the 16 byte authentication tag appended.
         content:
           application/json:
             schema:
@@ -3253,10 +3258,13 @@ components:
         - BIP340_Signature
         - AES_Encryption_CBC
         - AES_Decryption_CBC
+        - AES_Encryption_GCM
+        - AES_Decryption_GCM
       type: string
     EncryptMode:
       enum:
         - AES_CBC
+        - AES_GCM
       type: string
     DecryptMode:
       enum:
@@ -3269,6 +3277,7 @@ components:
         - OAEP_SHA384
         - OAEP_SHA512
         - AES_CBC
+        - AES_GCM
       type: string
     SignMode:
       enum:

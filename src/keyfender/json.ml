@@ -433,6 +433,8 @@ type mechanism =
   | BIP340_Signature
   | AES_Encryption_CBC
   | AES_Decryption_CBC
+  | AES_Encryption_GCM
+  | AES_Decryption_GCM
 [@@deriving yojson, jsonschema, ord]
 
 let mechanism_of_yojson = function
@@ -550,7 +552,14 @@ let type_matches_mechanism typ m =
   | BrainpoolP256 -> m = ECDSA_Signature
   | BrainpoolP384 -> m = ECDSA_Signature
   | BrainpoolP512 -> m = ECDSA_Signature
-  | Generic -> List.mem m [ AES_Encryption_CBC; AES_Decryption_CBC ]
+  | Generic ->
+      List.mem m
+        [
+          AES_Encryption_CBC;
+          AES_Decryption_CBC;
+          AES_Encryption_GCM;
+          AES_Decryption_GCM;
+        ]
 
 type rsa_public_key = { modulus : string; publicExponent : string }
 [@@deriving to_yojson]
@@ -624,6 +633,7 @@ type decrypt_mode =
   | OAEP_SHA384
   | OAEP_SHA512
   | AES_CBC
+  | AES_GCM
 [@@deriving yojson, jsonschema]
 
 let mechanism_of_decrypt_mode = function
@@ -636,6 +646,7 @@ let mechanism_of_decrypt_mode = function
   | OAEP_SHA384 -> RSA_Decryption_OAEP_SHA384
   | OAEP_SHA512 -> RSA_Decryption_OAEP_SHA512
   | AES_CBC -> AES_Decryption_CBC
+  | AES_GCM -> AES_Decryption_GCM
 
 let decrypt_mode_of_yojson = function
   | `String _ as s -> decrypt_mode_of_yojson (`List [ s ])
@@ -648,9 +659,11 @@ type decrypt_req = {
 }
 [@@deriving yojson, jsonschema]
 
-type encrypt_mode = AES_CBC [@@deriving yojson, jsonschema]
+type encrypt_mode = AES_CBC | AES_GCM [@@deriving yojson, jsonschema]
 
-let mechanism_of_encrypt_mode = function AES_CBC -> AES_Encryption_CBC
+let mechanism_of_encrypt_mode = function
+  | AES_CBC -> AES_Encryption_CBC
+  | AES_GCM -> AES_Encryption_GCM
 
 let encrypt_mode_of_yojson = function
   | `String _ as s -> encrypt_mode_of_yojson (`List [ s ])

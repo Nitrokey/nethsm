@@ -5237,6 +5237,114 @@ let operator_encrypt_aes_cbc_no_iv_succeeds =
       | _ -> false)
   | _ -> false
 
+let of_hex h =
+  String.init
+    (String.length h / 2)
+    (fun i -> Char.chr (int_of_string ("0x" ^ String.sub h (2 * i) 2)))
+
+(* Test Case 3 of McGrew & Viega, "The Galois/Counter Mode of Operation" *)
+let gcm_kat_key = of_hex "feffe9928665731c6d6a8f9467308308"
+let gcm_kat_iv = of_hex "cafebabefacedbaddecaf888"
+
+let gcm_kat_plain =
+  of_hex
+    "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255"
+
+let gcm_kat_cipher_and_tag =
+  of_hex
+    "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091473f59854d5c2af327cd64a62cf35abd2ba6fab4"
+
+let hsm_with_gcm_key () =
+  let hsm_state = operational_mock () in
+  add_generic hsm_state
+    Keyfender.Json.(MS.of_list [ AES_Decryption_GCM; AES_Encryption_GCM ])
+    ~id:"keyID" gcm_kat_key;
+  hsm_state
+
+let json_field name body =
+  Yojson.Safe.from_string body
+  |> Yojson.Safe.Util.member name
+  |> Yojson.Safe.Util.to_string |> Base64.decode_exn
+
+let operator_decrypt_aes_gcm_kat_succeeds =
+  Alcotest.test_case
+    "POST on /keys/keyID/decrypt succeeds with AES GCM test vector" `Quick
+    (fun () ->
+      let decrypt_request =
+        Printf.sprintf {|{ mode: "AES_GCM", iv: "%s", encrypted: "%s"}|}
+          (Base64.encode_string gcm_kat_iv)
+          (Base64.encode_string gcm_kat_cipher_and_tag)
+      in
+      request ~meth:`POST ~headers:operator_headers
+        ~body:(`String decrypt_request) ~hsm_state:(hsm_with_gcm_key ())
+        "/keys/keyID/decrypt"
+      |> returns_string ~with_status:`OK
+      |> json_field "decrypted"
+      |> Alcotest.(check string "decrypted" gcm_kat_plain))
+
+let operator_encrypt_aes_gcm_succeeds =
+  Alcotest.test_case
+    "POST on /keys/keyID/encrypt with AES GCM uses a fresh 12 byte IV" `Quick
+    (fun () ->
+      let hsm_state = hsm_with_gcm_key () in
+      let encrypt () =
+        let encrypt_request =
+          Printf.sprintf {|{ mode: "AES_GCM", message: "%s"}|}
+            (Base64.encode_string gcm_kat_plain)
+        in
+        let body =
+          request ~meth:`POST ~headers:operator_headers
+            ~body:(`String encrypt_request) ~hsm_state "/keys/keyID/encrypt"
+          |> returns_string ~with_status:`OK
+        in
+        (json_field "encrypted" body, json_field "iv" body)
+      in
+      let encrypted, nonce = encrypt () in
+      let _, nonce' = encrypt () in
+      Alcotest.(check int "IV length" 12 (String.length nonce));
+      Alcotest.(check (neg string) "IVs differ" nonce nonce');
+      Alcotest.(
+        check int "ciphertext + tag length"
+          (String.length gcm_kat_plain + 16)
+          (String.length encrypted));
+      let key = Mirage_crypto.AES.GCM.of_secret gcm_kat_key in
+      Alcotest.(
+        check (option string) "decrypted by mirage-crypto" (Some gcm_kat_plain)
+          (Mirage_crypto.AES.GCM.authenticate_decrypt ~key ~nonce encrypted)))
+
+let operator_encrypt_aes_gcm_with_iv_fails =
+  Alcotest.test_case
+    "POST on /keys/keyID/encrypt with AES GCM rejects a given IV" `Quick
+    (fun () ->
+      let encrypt_request =
+        Printf.sprintf {|{ mode: "AES_GCM", iv: "%s", message: "%s"}|}
+          (Base64.encode_string gcm_kat_iv)
+          (Base64.encode_string gcm_kat_plain)
+      in
+      request ~meth:`POST ~headers:operator_headers
+        ~body:(`String encrypt_request) ~hsm_state:(hsm_with_gcm_key ())
+        "/keys/keyID/encrypt"
+      |> returns_string ~with_status:`Bad_request
+      |> Alcotest.(
+           check string "error message"
+             {|{"message":"AES-GCM encrypt does not accept an IV, a random one is generated"}|}))
+
+let operator_encrypt_aes_gcm_without_mechanism_fails =
+  Alcotest.test_case
+    "POST on /keys/keyID/encrypt with AES GCM fails for CBC-only key" `Quick
+    (fun () ->
+      let encrypt_request =
+        Printf.sprintf {|{ mode: "AES_GCM", message: "%s"}|}
+          (Base64.encode_string aes_message)
+      in
+      request ~meth:`POST ~headers:operator_headers
+        ~body:(`String encrypt_request) ~hsm_state:(hsm_with_generic_key ())
+        "/keys/keyID/encrypt"
+      |> returns_string ~with_status:`Bad_request
+      |> Alcotest.(
+           check string "error message"
+             {|{"message":"Key mechanisms do not allow requested encryption."}|}))
+
 let keys_key_get_generic =
   "GET on /keys/keyID succeeds with Generic key" @? fun () ->
   match
@@ -6793,6 +6901,65 @@ let crypto_aes_cbc_decrypt () =
       | Error _ -> assert false)
     sizes
 
+let crypto_aes_gcm_roundtrip () =
+  let mechs =
+    Keyfender.Json.MS.of_list [ AES_Encryption_GCM; AES_Decryption_GCM ]
+  in
+  let sizes = [ 128; 192; 256 ] in
+  let error =
+    Alcotest.testable (fun ppf (_, msg) -> Fmt.string ppf msg) ( = )
+  in
+  List.map
+    (fun size ->
+      Alcotest.test_case
+        (Printf.sprintf "AES-GCM-%d roundtrip, tampering detected" size) `Quick
+        (fun () ->
+          let hsm = operational_mock () in
+          let secret = Mirage_crypto_rng.generate (size / 8) in
+          add_generic hsm ~id:"test" mechs secret;
+          let encrypt iv =
+            Lwt_main.run
+              (Hsm.Key.encrypt hsm ~namespace:None ~id:"test"
+                 ~user_nid:(user "operator") ~iv AES_GCM
+                 (Base64.encode_string aes_message))
+          in
+          let decrypt iv c =
+            Lwt_main.run
+              (Hsm.Key.decrypt hsm ~namespace:None ~id:"test"
+                 ~user_nid:(user "operator") ~iv AES_GCM c)
+          in
+          let bad_request msg = Error (Hsm.Bad_request, msg) in
+          Alcotest.(
+            check
+              (result (pair string (option string)) error)
+              "user provided IV is rejected"
+              (bad_request
+                 "AES-GCM encrypt does not accept an IV, a random one is \
+                  generated")
+              (encrypt (Some (Base64.encode_string "nonceisgiven"))));
+          let cipher_b64, iv =
+            match encrypt None with
+            | Ok (c, (Some _ as iv)) -> (c, iv)
+            | Ok (_, None) -> Alcotest.fail "no IV returned"
+            | Error (_, msg) -> Alcotest.failf "encrypt failed: %s" msg
+          in
+          let tampered =
+            let c = Bytes.of_string (Base64.decode_exn cipher_b64) in
+            Bytes.set c 0 (Char.chr (Char.code (Bytes.get c 0) lxor 1));
+            Base64.encode_string (Bytes.to_string c)
+          in
+          let decrypted = Alcotest.(result string error) in
+          Alcotest.check decrypted "decrypts"
+            (Ok (Base64.encode_string aes_message))
+            (decrypt iv cipher_b64);
+          Alcotest.check decrypted "tampered ciphertext is rejected"
+            (bad_request "Decryption failure")
+            (decrypt iv tampered);
+          Alcotest.check decrypted "missing IV is rejected"
+            (bad_request "AES-GCM decrypt requires IV")
+            (decrypt None cipher_b64)))
+    sizes
+
 let () =
   let open Alcotest in
   let tests =
@@ -7161,6 +7328,10 @@ let () =
           operator_decrypt_aes_cbc_no_iv_fails;
           operator_encrypt_aes_cbc_succeeds;
           operator_encrypt_aes_cbc_no_iv_succeeds;
+          operator_decrypt_aes_gcm_kat_succeeds;
+          operator_encrypt_aes_gcm_succeeds;
+          operator_encrypt_aes_gcm_with_iv_fails;
+          operator_encrypt_aes_gcm_without_mechanism_fails;
         ] );
       ( "/keys/keyID/sign",
         [
@@ -7230,6 +7401,7 @@ let () =
       ("BIP-340 sign", [ crypto_bip340_sign () ]);
       ("AES-CBC encrypt", crypto_aes_cbc_encrypt ());
       ("AES-CBC decrypt", crypto_aes_cbc_decrypt ());
+      ("AES-GCM", crypto_aes_gcm_roundtrip ());
     ]
   in
   run ~argv:Sys.argv "dispatch" tests
