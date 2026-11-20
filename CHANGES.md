@@ -1,5 +1,19 @@
-# 5.1 (2026-10-23)
-* Pre-release version
+# 5.1 (2026-11-20)
+* Boot into Failed state if the stored data is unusable
+* Require unlock passphrase for factory reset in Failed state
+* Allow recovery in Failed state before the first unlock after update
+* Skip unattended boot until the first unlock after update
+* Validate tag restrictions on CSR creation
+* Validate NTP responses
+* Block access to internal network from external network
+* Separate cluster TLS certificate from API certificate
+* Require an IP address in the cluster TLS certificate
+* Validate cluster member names and URLs
+* Disable unattended boot on cluster join
+* Improved recovery from failed cluster join and force-new-cluster
+* Fix cluster join blocked after power loss
+* Fix software update over REST API
+* Fix timestamps in TLS and timestamps and sequence numbers in logs
 
 # 5.0 (2026-08-31)
 * Add Failed mode for diagnosis and disaster recovery
