@@ -91,7 +91,7 @@ let sign flags key_file changelog_file version_file image_file output_file =
   let blocks = (filesize + pred block_size) / block_size in
   let pad_buf =
     let padding = block_size - (filesize mod block_size) in
-    if padding = block_size then Bytes.empty else Bytes.create padding
+    if padding = block_size then Bytes.empty else Bytes.make padding '\000'
   in
   let blocks_buf =
     let l = Bytes.create 4 in
