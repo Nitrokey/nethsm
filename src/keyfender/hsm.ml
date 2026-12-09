@@ -1065,7 +1065,7 @@ module Make (KV : Kv_ext.Platform) = struct
     let dn =
       [
         X509.Distinguished_name.(
-          Relative_distinguished_name.singleton (CN "keyfender"));
+          Relative_distinguished_name.singleton (CN (Common_name.v "keyfender")));
       ]
     in
     match X509.Signing_request.create dn priv with

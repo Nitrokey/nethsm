@@ -53,13 +53,14 @@ let to_distinguished_name subject =
   in
   List.filter_map Fun.id
     [
-      rdn subject.commonName (fun s -> CN s);
-      rdn subject.countryName (fun s -> C s);
-      rdn subject.localityName (fun s -> L s);
-      rdn subject.stateOrProvinceName (fun s -> ST s);
-      rdn subject.organizationName (fun s -> O s);
-      rdn subject.organizationalUnitName (fun s -> OU s);
-      rdn subject.emailAddress (fun s -> Mail s);
+      rdn subject.commonName (fun s -> CN (Common_name.v s));
+      rdn subject.countryName (fun s -> C (Country_name.v s));
+      rdn subject.localityName (fun s -> L (Locality_name.v s));
+      rdn subject.stateOrProvinceName (fun s -> ST (State_or_province_name.v s));
+      rdn subject.organizationName (fun s -> O (Organization_name.v s));
+      rdn subject.organizationalUnitName (fun s ->
+          OU (Organizational_unit_name.v s));
+      rdn subject.emailAddress (fun s -> Mail (Email_address.v s));
     ]
 
 let decode_time s =

@@ -39,8 +39,8 @@ depends: [
   "kdf" {>= "1.0.0"}
   "eqaf"
   "mirage-kv" {>= "3.0.0"}
-  "tls" {>= "0.13.1"}
-  "x509" {>= "0.13.0"}
+  "tls" {>= "2.1.5"}
+  "x509" {>= "1.2.1"}
   "mirage-crypto-ec"
   "base64" {>= "3.0.0"}
   "hex"
@@ -76,6 +76,6 @@ pin-depends: [
   ["http.dev" "git+https://github.com/nitrokey/nethsm-ocaml-cohttp.git#e1efa0c23f7c22e83e7c24895ffbb490c76a1f24"]
   ["gmp.dev" "git+https://github.com/Nitrokey/nethsm-ocaml-gmp.git#57bed33b309832b4db321692768ebf4a720f4678"]
   ["mirage-crypto-ec.2.4.1" "git+https://github.com/Nitrokey/nethsm-mirage-crypto.git#dc4fee223509076aa3f7d6246175f67633e7a1ec"]
-  ["x509.1.1.1" "git+https://github.com/Nitrokey/nethsm-ocaml-x509.git#c81a311ca517eeb7c74050c79d1acda52f329458"]
-  ["tls.2.1.2" "git+https://github.com/Nitrokey/nethsm-ocaml-tls.git#bd292fc03af180ad2b2a52efb6afde1343eca239"]
+  ["x509.1.2.1" "git+https://github.com/Nitrokey/nethsm-ocaml-x509.git#dca9cf2d15ae442539967adb92ec92714270a56b"]
+  ["tls.2.1.5" "git+https://github.com/Nitrokey/nethsm-ocaml-tls.git#22acc4bdcecf56526b35964c424eb979b0cde664"]
 ]
